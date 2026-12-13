@@ -1,0 +1,16 @@
+{
+  "name": "dialdeploy",
+  "version": "0.1.0",
+  "description": "Call a Twilio number, describe a website, get texted the live URL mid-call, and watch it morph over WebSockets as you speak.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
+

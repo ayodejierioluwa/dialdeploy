@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DialDeploy — Call a Number, Watch Your Website Morph Live</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">☎</span>
+        <span class="brand-name">DialDeploy</span>
+      </a>
+      <nav class="topbar-nav" aria-label="Studio navigation">
+        <button type="button" class="nav-btn" id="btnSitesModal">Sites</button>
+        <button type="button" class="nav-btn" id="btnTwilioSetup">Twilio Setup</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="studio-wrap">
+    <!-- Calm Call Control Strip -->
+    <section class="call-card" aria-label="Voice Call Studio">
+      <div id="callIdleView" class="call-idle-row">
+        <div>
+          <h1 class="call-title">Describe a website by phone. Watch it build live.</h1>
+          <p class="call-sub" id="twilioNumberSubtitle">
+            Uses Twilio ConversationRelay WebSockets + live SMS handoff — start a browser voice session below or call your Twilio number.
+          </p>
+        </div>
+        <button type="button" class="btn btn-ink" id="btnStartCall">Start Live Call</button>
+      </div>
+
+      <div id="callActiveView" class="hidden">
+        <div class="call-active-head">
+          <span class="live-pill">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="callStatusText">ConversationRelay connected</span>
+          </span>
+          <div class="dtmf-bar">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnDtmf1">Keypad 1 · Re-text Link</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnDtmf2">Keypad 2 · Cycle Theme</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnDtmf9">Keypad 9 · Undo</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnInterrupt">Barge-In Interrupt</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnEndCall">Hang Up</button>
+          </div>
+        </div>
+
+        <form class="voice-form" id="voiceForm">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnMic" title="Use browser microphone">Mic</button>
+          <input
+            type="text"
+            class="voice-input"
+            id="voiceInput"
+            placeholder="Speak or type what to build/edit (e.g. Build a site for Kemi's Artisan Bakery in Lagos, warm cream theme)..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-ink">Speak</button>
+        </form>
+
+        <div class="prompt-chips" id="promptChips"></div>
+        <p class="spoken-line hidden" id="spokenLine"></p>
+      </div>
+    </section>
+
+    <!-- Mid-Call SMS Notification Banner -->
+    <div class="sms-banner hidden" id="smsBanner" role="status" aria-live="polite">
+      <span class="sms-text" id="smsText"></span>
+      <a class="btn btn-emerald btn-sm btn-link" id="smsOpenLink" href="./" target="_blank" rel="noopener noreferrer">
+        Open Live Site ↗
+      </a>
+    </div>
+
+    <!-- Live Morphing Site Preview -->
+    <section class="preview-shell" aria-label="Live deployed site preview">
+      <div class="preview-bar">
+        <span class="mono" id="previewUrlLabel">No active site yet — start a call to generate your live URL</span>
+        <span class="mono" id="previewVersionLabel"></span>
+      </div>
+      <div class="preview-empty" id="previewEmpty">
+        Start a live call and describe any local business, studio, bakery, or service. You'll receive the URL via SMS and watch it morph live right here.
+      </div>
+      <iframe class="preview-frame hidden" id="previewFrame" title="Live generated website"></iframe>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div class="modal-backdrop hidden" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Modal</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="modalCloseBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./studio.js"></script>
+</body>
+</html>

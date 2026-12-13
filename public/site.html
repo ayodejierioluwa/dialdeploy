@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DialDeploy Live Site</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body class="site-body theme-warm-cream">
+  <main class="site-shell">
+    <nav class="site-nav">
+      <span class="site-brand" id="siteBrand">Loading site…</span>
+      <span class="site-live-badge" id="siteLiveBadge">Connecting…</span>
+    </nav>
+
+    <header class="site-hero">
+      <p class="site-tagline" id="siteTagline"></p>
+      <h1 class="site-headline" id="siteHeadline"></h1>
+      <p class="site-subheadline" id="siteSubheadline"></p>
+      <a class="site-cta" id="siteCta" href="#contact"></a>
+    </header>
+
+    <section class="site-items" aria-label="Menu and offerings">
+      <p class="site-section-label">Offerings</p>
+      <div class="site-item-list" id="siteItems"></div>
+    </section>
+
+    <footer class="site-footer" id="contact">
+      <span id="siteLocation"></span>
+      <span id="siteHours"></span>
+    </footer>
+  </main>
+
+  <script type="module" src="../site.js"></script>
+</body>
+</html>
+
