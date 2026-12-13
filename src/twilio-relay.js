@@ -177,6 +177,7 @@ export class ConversationRelayManager {
       baseUrl: this.resolvePublicBase(reqHost),
       activeSlug: null,
       smsDispatched: false,
+      silentMode: false,
       activeAbort: null,
     };
     this.sessions.set(ws, session);
@@ -273,8 +274,19 @@ export class ConversationRelayManager {
         currentSite,
         llmConfig: this.llmConfig,
         signal: controller.signal,
+        silentMode: session.silentMode,
       });
       if (controller.signal.aborted) return;
+
+      if (compiled.action === "noop") {
+        this.broadcastStudio({
+          type: "voice_ignored",
+          text: utterance,
+          reason: compiled.summary,
+          callSid: session.callSid,
+        });
+        return;
+      }
 
       let site;
       if (compiled.action === "undo" && session.activeSlug) {
@@ -301,21 +313,24 @@ export class ConversationRelayManager {
         await this.sendSms({ to: session.from, site, baseUrl: session.baseUrl });
       }
 
-      this.broadcastStudio({
-        type: "voice_turn",
-        speaker: "agent",
-        text: compiled.spokenReply,
-        slug: site.slug,
-      });
-
-      await this.streamReplyTokens(ws, compiled.spokenReply, controller.signal);
+      if (!session.silentMode) {
+        this.broadcastStudio({
+          type: "voice_turn",
+          speaker: "agent",
+          text: compiled.spokenReply,
+          slug: site.slug,
+        });
+        await this.streamReplyTokens(ws, compiled.spokenReply, controller.signal);
+      }
     } catch (err) {
       if (err?.name === "AbortError") return;
-      await this.streamReplyTokens(
-        ws,
-        "Sorry, I hit a quick snag updating that section. Could you repeat what you'd like changed?",
-        controller.signal,
-      );
+      if (!session.silentMode) {
+        await this.streamReplyTokens(
+          ws,
+          "Sorry, I hit a quick snag updating that section. Could you repeat what you'd like changed?",
+          controller.signal,
+        );
+      }
     } finally {
       if (session.activeAbort === controller) {
         session.activeAbort = null;
@@ -324,8 +339,31 @@ export class ConversationRelayManager {
   }
 
   async handleDtmf(ws, session, digit) {
+    if (digit === "0") {
+      session.silentMode = !session.silentMode;
+      const modeMsg = {
+        type: "copilot_mode",
+        silentMode: session.silentMode,
+        callSid: session.callSid,
+      };
+      this.broadcastStudio(modeMsg);
+      if (session.activeSlug) {
+        this.broadcastSite(session.activeSlug, modeMsg);
+      }
+      await this.streamReplyTokens(
+        ws,
+        session.silentMode
+          ? "Silent co-pilot mode on. I'll listen quietly and update your site live."
+          : "Voice replies back on.",
+        null,
+      );
+      return;
+    }
+
     if (!session.activeSlug) {
-      await this.streamReplyTokens(ws, "Describe your website first, then you can use keypad shortcuts.", null);
+      if (!session.silentMode) {
+        await this.streamReplyTokens(ws, "Describe your website first, then you can use keypad shortcuts.", null);
+      }
       return;
     }
 
@@ -334,7 +372,9 @@ export class ConversationRelayManager {
 
     if (digit === "1") {
       await this.sendSms({ to: session.from, site: current, baseUrl: session.baseUrl });
-      await this.streamReplyTokens(ws, `Just re-texted the link for ${current.brandName}.`, null);
+      if (!session.silentMode) {
+        await this.streamReplyTokens(ws, `Just re-texted the link for ${current.brandName}.`, null);
+      }
       return;
     }
 
@@ -350,7 +390,9 @@ export class ConversationRelayManager {
       };
       this.broadcastSite(updated.slug, payload);
       this.broadcastStudio(payload);
-      await this.streamReplyTokens(ws, `Switched theme to ${nextTheme.replace("-", " ")}.`, null);
+      if (!session.silentMode) {
+        await this.streamReplyTokens(ws, `Switched theme to ${nextTheme.replace("-", " ")}.`, null);
+      }
       return;
     }
 
@@ -364,11 +406,13 @@ export class ConversationRelayManager {
       };
       this.broadcastSite(undoRes.site.slug, payload);
       this.broadcastStudio(payload);
-      await this.streamReplyTokens(
-        ws,
-        undoRes.undone ? `Rolled back to version ${undoRes.site.version}.` : "Already at version 1.",
-        null,
-      );
+      if (!session.silentMode) {
+        await this.streamReplyTokens(
+          ws,
+          undoRes.undone ? `Rolled back to version ${undoRes.site.version}.` : "Already at version 1.",
+          null,
+        );
+      }
     }
   }
 }

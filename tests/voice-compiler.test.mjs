@@ -59,3 +59,26 @@ test("strips XSS angle brackets and rejects javascript: CTA URLs", () => {
   assert.equal(sanitized.theme, "warm-cream");
 });
 
+test("ignores casual small talk in Silent Co-Pilot mode while still applying real site edits", async () => {
+  const initial = await compileVoiceUtterance({
+    utterance: "Build a site for Kemi's Bakery in Lagos",
+  });
+
+  const banter = await compileVoiceUtterance({
+    utterance: "Hey good morning, how was your weekend?",
+    currentSite: initial.spec,
+    silentMode: true,
+  });
+  assert.equal(banter.action, "noop");
+
+  const realEdit = await compileVoiceUtterance({
+    utterance: "Switch to sage green and add matcha latte for $7",
+    currentSite: initial.spec,
+    silentMode: true,
+  });
+  assert.equal(realEdit.action, "update");
+  assert.equal(realEdit.spec.theme, "sage-editorial");
+  assert.equal(realEdit.spec.items[0].name, "Matcha Latte");
+  assert.equal(realEdit.spec.items[0].price, "$7");
+});
+

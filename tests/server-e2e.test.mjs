@@ -114,13 +114,43 @@ test("E2E: signed Twilio webhook -> ConversationRelay prompt -> SMS -> live morp
 
     // 5. DTMF 9 undoes live in viewer socket, and interrupt event logs cleanly
     const undoPromise = waitForMessage(siteWs, (m) => m.type === "site_update" && m.site.theme === "warm-cream");
+    const undoTtsDone = waitForMessage(twilioWs, (m) => m.type === "text" && m.last === true);
     twilioWs.send(JSON.stringify({ type: "dtmf", digit: "9" }));
     const undoMsg = await undoPromise;
+    await undoTtsDone;
     assert.equal(undoMsg.site.theme, "warm-cream");
 
     const intPromise = waitForMessage(studioWs, (m) => m.type === "call_interrupted");
     twilioWs.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "Wait actually" }));
     await intPromise;
+
+    // 6. Keypad 0 Silent Co-Pilot mode: announces transition, ignores banter, applies real edits with ZERO TTS frames
+    const copilotOnPromise = waitForMessage(studioWs, (m) => m.type === "copilot_mode" && m.silentMode === true);
+    const copilotAnnounce = waitForMessage(twilioWs, (m) => m.type === "text" && m.last === true);
+    twilioWs.send(JSON.stringify({ type: "dtmf", digit: "0" }));
+    await copilotOnPromise;
+    await copilotAnnounce;
+
+    let unexpectedTts = false;
+    const ttsWatcher = (raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.type === "text") unexpectedTts = true;
+    };
+    twilioWs.on("message", ttsWatcher);
+
+    const ignoredPromise = waitForMessage(studioWs, (m) => m.type === "voice_ignored");
+    twilioWs.send(JSON.stringify({ type: "prompt", voicePrompt: "How was your weekend by the way?", last: true }));
+    const ignored = await ignoredPromise;
+    assert.match(ignored.text, /weekend/);
+
+    const silentMorphPromise = waitForMessage(siteWs, (m) => m.type === "site_update" && m.site.theme === "sage-editorial");
+    twilioWs.send(JSON.stringify({ type: "prompt", voicePrompt: "Switch to sage green and add espresso for $5", last: true }));
+    const silentMorph = await silentMorphPromise;
+    assert.equal(silentMorph.site.theme, "sage-editorial");
+    assert.equal(silentMorph.site.items[0].name, "Espresso");
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(unexpectedTts, false);
+    twilioWs.off("message", ttsWatcher);
 
     siteWs.close();
     twilioWs.close();

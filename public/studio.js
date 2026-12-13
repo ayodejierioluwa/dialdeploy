@@ -182,6 +182,21 @@ function connectStudioObserver() {
       const line = el("spokenLine");
       line.textContent = "Caller barged in — active ConversationRelay stream aborted immediately.";
       line.classList.remove("hidden");
+    } else if (msg.type === "copilot_mode") {
+      const btn0 = el("btnDtmf0");
+      if (msg.silentMode) {
+        btn0.className = "btn btn-emerald btn-sm";
+        btn0.textContent = "Silent Co-Pilot: ON";
+        el("callStatusText").textContent = "Silent Co-Pilot ON · Listening quietly to client call";
+      } else {
+        btn0.className = "btn btn-secondary btn-sm";
+        btn0.textContent = "Keypad 0 · Silent Co-Pilot";
+        el("callStatusText").textContent = "ConversationRelay live · Speak or send a turn";
+      }
+    } else if (msg.type === "voice_ignored") {
+      const line = el("spokenLine");
+      line.textContent = `Silent Co-Pilot ignored small talk: "${msg.text}" (site unchanged).`;
+      line.classList.remove("hidden");
     }
   });
 }
@@ -247,7 +262,7 @@ async function openTwilioSetupModal() {
         ),
         makeKvBox(
           "4. Live Phone Keypad (DTMF) Shortcuts",
-          "Press 1 during call -> Re-text live site link via SMS\nPress 2 during call -> Cycle across 5 editorial themes live\nPress 9 during call -> Undo last voice change",
+          "Press 0 during call -> Toggle Silent Client-Call Co-Pilot Mode (never speaks over client, ignores small talk)\nPress 1 during call -> Re-text live site link via SMS\nPress 2 during call -> Cycle across 5 editorial themes live\nPress 9 during call -> Undo last voice change",
           true,
         ),
       );
@@ -303,6 +318,7 @@ async function init() {
 
   el("btnStartCall").addEventListener("click", startCall);
   el("btnEndCall").addEventListener("click", endCall);
+  el("btnDtmf0").addEventListener("click", () => sendDtmfOverTwilioWs("0"));
   el("btnDtmf1").addEventListener("click", () => sendDtmfOverTwilioWs("1"));
   el("btnDtmf2").addEventListener("click", () => sendDtmfOverTwilioWs("2"));
   el("btnDtmf9").addEventListener("click", () => sendDtmfOverTwilioWs("9"));

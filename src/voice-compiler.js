@@ -90,7 +90,7 @@ export function sanitizeHref(input) {
 
 function detectTheme(text) {
   const t = text.toLowerCase();
-  if (/\bdark\b|\bespresso\b|\bmoody\b|\bbrown\b/.test(t)) return "dark-espresso";
+  if (/\bdark\s+espresso\b|\bespresso\s+theme\b|\bdark\s+theme\b|\bdark\s+mode\b|\bmoody\b/.test(t)) return "dark-espresso";
   if (/\bmidnight\b|\bnavy\b|\bindigo\b|\bnight\b|\bobsidian\b/.test(t)) return "midnight-ink";
   if (/\bsage\b|\bgreen\b|\bearthy\b|\bbotanical\b/.test(t)) return "sage-editorial";
   if (/\bcrisp\b|\bminimal\s+white\b|\bpure\s+white\b|\bclean\s+white\b/.test(t)) return "crisp-white";
@@ -208,14 +208,19 @@ export function sanitizeSiteSpec(spec) {
   };
 }
 
-async function callLlmCompiler({ utterance, currentSite, llmConfig, signal }) {
+async function callLlmCompiler({ utterance, currentSite, llmConfig, signal, silentMode = false }) {
   const endpoint = `${String(llmConfig.baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "")}/chat/completions`;
   const sys = [
     "You compile spoken phone instructions into a clean structured JSON website update.",
     `Allowed themes: ${THEMES.join(", ")}.`,
+    silentMode
+      ? 'SILENT CO-PILOT MODE: You are listening quietly on a client call. If the speaker is just making small talk, greetings, or off-topic remarks with no concrete website info/changes, return {"action":"noop","spokenReply":"","summary":"Ignored small talk","spec":null}.'
+      : "",
     "Never output HTML or scripts. Preserve fields the user didn't change.",
-    'Return ONLY JSON: {"action":"create"|"update"|"undo","spokenReply":"1-2 short natural sentences to say over the phone","summary":"short change tag","spec":{slug,brandName,category,tagline,headline,subheadline,theme,location,hours,ctaLabel,ctaHref,items:[{name,price,desc}]}}',
-  ].join("\n");
+    'Return ONLY JSON: {"action":"create"|"update"|"undo"|"noop","spokenReply":"1-2 short natural sentences to say over the phone","summary":"short change tag","spec":{slug,brandName,category,tagline,headline,subheadline,theme,location,hours,ctaLabel,ctaHref,items:[{name,price,desc}]}}',
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const res = await fetch(endpoint, {
     method: "POST",
@@ -231,7 +236,7 @@ async function callLlmCompiler({ utterance, currentSite, llmConfig, signal }) {
         { role: "system", content: sys },
         {
           role: "user",
-          content: JSON.stringify({ currentSite, spokenUtterance: utterance }),
+          content: JSON.stringify({ currentSite, spokenUtterance: utterance, silentMode }),
         },
       ],
     }),
@@ -243,6 +248,14 @@ async function callLlmCompiler({ utterance, currentSite, llmConfig, signal }) {
   const content = data?.choices?.[0]?.message?.content || "";
   const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/, "").trim();
   const parsed = JSON.parse(cleaned);
+  if (parsed.action === "noop") {
+    return {
+      action: "noop",
+      spokenReply: "",
+      summary: cleanText(parsed.summary || "Ignored small talk", 80),
+      spec: currentSite,
+    };
+  }
   return {
     action: parsed.action || (currentSite ? "update" : "create"),
     spokenReply: cleanText(parsed.spokenReply || "Done, I've updated your site.", 220),
@@ -251,7 +264,13 @@ async function callLlmCompiler({ utterance, currentSite, llmConfig, signal }) {
   };
 }
 
-export async function compileVoiceUtterance({ utterance, currentSite = null, llmConfig = null, signal = null }) {
+export async function compileVoiceUtterance({
+  utterance,
+  currentSite = null,
+  llmConfig = null,
+  signal = null,
+  silentMode = false,
+}) {
   const text = String(utterance || "").trim();
   if (!text) {
     throw new Error("Empty voice utterance.");
@@ -268,7 +287,7 @@ export async function compileVoiceUtterance({ utterance, currentSite = null, llm
 
   if (llmConfig?.apiKey) {
     try {
-      return await callLlmCompiler({ utterance: text, currentSite, llmConfig, signal });
+      return await callLlmCompiler({ utterance: text, currentSite, llmConfig, signal, silentMode });
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       // Graceful fallback to deterministic compiler if external LLM fails or rate-limits
@@ -277,6 +296,18 @@ export async function compileVoiceUtterance({ utterance, currentSite = null, llm
 
   // Creating a brand-new site from voice description
   if (!currentSite) {
+    const hasSiteIntent = /(build|create|site|page|website|bakery|cafe|coffee|barber|salon|studio|clinic|restaurant|shop|store|for\s+[A-Z]|named|called|whatsapp|booking|menu)/i.test(
+      text,
+    );
+    if (silentMode && !hasSiteIntent) {
+      return {
+        action: "noop",
+        spec: null,
+        summary: "Listening silently for site details",
+        spokenReply: "",
+      };
+    }
+
     const category = detectCategory(text);
     const defaults = CATEGORY_DEFAULTS[category];
     const brandName = extractBrandName(text);
@@ -344,6 +375,12 @@ export async function compileVoiceUtterance({ utterance, currentSite = null, llm
     changes.push("hours updated");
   }
 
+  const locMatch = text.match(/(?:location|located)\s+(?:in|at|to)\s+([^.,\n]{2,48})/i);
+  if (locMatch?.[1]) {
+    next.location = cleanText(locMatch[1], 60);
+    changes.push("location updated");
+  }
+
   const removeMatch = text.match(/\b(?:remove|delete)\s+(?:the\s+)?([a-z0-9'’\-\s]{2,40})/i);
   if (removeMatch?.[1]) {
     const needle = removeMatch[1].trim().toLowerCase();
@@ -373,6 +410,14 @@ export async function compileVoiceUtterance({ utterance, currentSite = null, llm
   }
 
   if (changes.length === 0) {
+    if (silentMode) {
+      return {
+        action: "noop",
+        spec: currentSite,
+        summary: "Ignored small talk",
+        spokenReply: "",
+      };
+    }
     next.subheadline = cleanText(text, 180);
     changes.push("updated subheadline");
   }
